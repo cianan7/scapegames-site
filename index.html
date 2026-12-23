@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scape Games</title>
+<meta name="description" content="Chameleon: paint yourself, press against the wall and hold still. Opening soon.">
+<meta property="og:title" content="Scape Games">
+<meta property="og:description" content="Paint yourself, press against the wall and hold still. Opening soon.">
+<meta property="og:url" content="https://scapegames.club/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%234a3521'/%3E%3Crect x='3' y='2' width='10' height='12' fill='%23e9d8b0'/%3E%3Ccircle cx='8' cy='4' r='1' fill='%238a1212'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px;background:#4a3521;color:#2b1d0e;font-family:Rockwell,"Roboto Slab","Bookman Old Style",Georgia,serif;
+background-image:repeating-linear-gradient(90deg,#4a3521 0 118px,#3d2b1a 118px 121px)}
+.paper{width:100%;max-width:620px;background:#e9d8b0;border:3px solid #2b1d0e;padding:20px 22px;position:relative}
+.paper::before{content:"";position:absolute;top:9px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#8a1212;border:2px solid #2b1d0e}
+header{text-align:center}
+h1{margin:12px 0 0;font-size:clamp(32px,8vw,48px);line-height:1.1}
+h2{margin:12px 0 4px;font-size:clamp(24px,6vw,30px)}
+p{margin:0;font-size:18px;line-height:1.5}
+header p{margin-top:4px}
+#wall{display:block;width:100%;height:auto;margin:14px 0 10px;border:3px solid #2b1d0e;cursor:none;touch-action:pan-y;background:#111}
+#found{min-height:1.5em;font-weight:bold}
+.soon{display:inline-block;margin-top:12px;padding:6px 14px;background:#2b1d0e;color:#f3e6c6;font-size:17px}
+</style>
+</head>
+<body>
+<header class="paper"><h1>Scape Games</h1><p>Small, funny games to play with your friends.</p></header>
+<main class="paper">
+<h2>Chameleon</h2>
+<p>Paint yourself. Press against the wall. Hold still.</p>
+<canvas id="wall" width="1140" height="560" role="img" aria-label="A dark stone wall with somebody painted to match it. Move the light over the wall and click them to find them."></canvas>
+<p id="found" aria-live="polite">Somebody is hiding here. Find them and click.</p>
+<span class="soon">Opening soon</span>
+</main>
+<script>
+const c = document.getElementById("wall"), g = c.getContext("2d"), say = document.getElementById("found"), W = c.width, H = c.height;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches, wall = document.createElement("canvas"); wall.width = W; wall.height = H;
+const w = wall.getContext("2d"), rnd = (a, b) => a + Math.random() * (b - a);
+let man, times = 0, hit = 0, mouse = null, light = { x: W / 2, y: H / 2 };
+
+// The stones: rows of blocks, each its own grey. The hider is the same picture moved a little, so only the edges give them away.
+function bricks(k, dx) {
+  k.fillStyle = "#4b4a45"; k.fillRect(0, 0, W, H); let i = 0;
+  for (let y = 0, row = 0; y < H; y += 70, row++) for (let x = -(row % 2) * 75; x < W; x += 150) {
+    const s = shades[i++ % shades.length]; k.fillStyle = `rgb(${s},${s - 3},${s - 12})`; k.fillRect(x + 4 + dx, y + 4, 142, 62);
+    k.fillStyle = "rgba(255,255,255,.07)"; k.fillRect(x + 4 + dx, y + 4, 142, 5); k.fillStyle = "rgba(0,0,0,.14)"; k.fillRect(x + 4 + dx, y + 60, 142, 6);
+  }
+}
+const shades = Array.from({ length: 97 }, () => Math.round(rnd(112, 142)));
+function figure(k, x, y, s) { // blocky, drawn by hand: head, body, arms and legs
+  const part = (a) => { a.forEach(([px, py], i) => k[i ? "lineTo" : "moveTo"](x + px * s, y + py * s)); k.closePath(); };
+  k.beginPath(); part([[-9, -100], [9, -100], [12, -88], [8, -76], [-8, -76], [-12, -88]]); part([[-20, -74], [20, -74], [16, -34], [-16, -34]]);
+  part([[-22, -73], [-31, -66], [-30, -30], [-22, -30]]); part([[22, -73], [31, -66], [30, -30], [22, -30]]); part([[-15, -33], [-1, -33], [-3, 0], [-15, 0]]); part([[1, -33], [15, -33], [15, 0], [3, 0]]);
+}
+function hide() {
+  bricks(w, 0); const old = man?.x ?? -999; do man = { x: rnd(120, W - 120), y: H - rnd(20, 110), s: 3.1 }; while (Math.abs(man.x - old) < 220);
+  w.save(); figure(w, man.x, man.y, man.s); w.clip(); bricks(w, 26); w.restore();
+  w.save(); figure(w, man.x, man.y, man.s); w.strokeStyle = "rgba(20,18,12,.20)"; w.lineWidth = 3; w.stroke(); w.restore();
+}
+function draw(t) {
+  if (!mouse && !still) { light.x = W / 2 + Math.sin(t / 1900) * W * .36; light.y = H / 2 + Math.sin(t / 1300) * H * .24; }
+  if (mouse) { light.x += (mouse.x - light.x) * .35; light.y += (mouse.y - light.y) * .35; }
+  g.drawImage(wall, 0, 0);
+  if (hit > t) { g.save(); figure(g, man.x, man.y, man.s); g.fillStyle = still || Math.floor((hit - t) / 220) % 2 ? "rgba(200,30,20,.75)" : "rgba(200,30,20,.35)"; g.fill(); g.restore(); }
+  else if (hit) { hit = 0; hide(); }
+  const r = g.createRadialGradient(light.x, light.y, 60, light.x, light.y, 250); r.addColorStop(0, "rgba(10,8,4,0)"); r.addColorStop(1, "rgba(10,8,4,.88)");
+  g.fillStyle = r; g.fillRect(0, 0, W, H); requestAnimationFrame(draw);
+}
+const at = (e) => { const b = c.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * W, y: (e.clientY - b.top) / b.height * H }; };
+c.addEventListener("pointermove", (e) => { mouse = at(e); }); c.addEventListener("pointerleave", () => { mouse = null; });
+c.addEventListener("pointerdown", (e) => {
+  mouse = at(e); if (hit) return; const k = man.s, dx = Math.abs(mouse.x - man.x), dy = man.y - mouse.y;
+  if (dx < 34 * k && dy > -8 && dy < 104 * k) { hit = performance.now() + 1800; times++; say.textContent = times === 1 ? "Got them! They're hiding again." : `Got them! That's ${times}.`; }
+  else say.textContent = "Just a wall. Keep looking.";
+});
+hide(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
